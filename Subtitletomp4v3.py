@@ -131,7 +131,7 @@ def hex_a_rgb(hex_str):
 class SimuladorSubtitulos:
     def __init__(self, root):
         self.root = root
-        self.root.title("GABRIEL'S WORK - Text to Subtitles MP4 v3.0.1")
+        self.root.title("GABRIEL'S WORK - Text to Subtitles MP4 v3.0.0")
         self.root.geometry("540x740")
         self.root.resizable(False, False)
 
@@ -389,7 +389,7 @@ class SimuladorSubtitulos:
 
     def mostrar_acerca_de(self):
         ventana_about = tk.Toplevel(self.root)
-        ventana_about.title("About - GABRIEL'S WORK Text to Subtitles MP4 v3.0.1")
+        ventana_about.title("About - GABRIEL'S WORK Text to Subtitles MP4 v3.0.0")
         ventana_about.geometry("480x520")
         ventana_about.resizable(False, False)
         ventana_about.configure(bg="#1a202c")
@@ -398,7 +398,7 @@ class SimuladorSubtitulos:
         ventana_about.grab_set()
 
         # Encabezado principal
-        tk.Label(ventana_about, text="GABRIEL'S WORK Text to Subtitles MP4 v3.0.1", font=("Segoe UI", 13, "bold"), fg="#ffffff", bg="#1a202c").pack(pady=(15, 2))
+        tk.Label(ventana_about, text="GABRIEL'S WORK Text to Subtitles MP4 v3.0.0", font=("Segoe UI", 13, "bold"), fg="#ffffff", bg="#1a202c").pack(pady=(15, 2))
         tk.Label(ventana_about, text="Developed by José Galindo", font=("Segoe UI", 10, "bold"), fg="#319795", bg="#1a202c").pack(pady=1)
         tk.Label(ventana_about, text="Pro Content Automation Tool", font=("Segoe UI", 8, "italic"), fg="#a0aec0", bg="#1a202c").pack(pady=(0, 8))
 
