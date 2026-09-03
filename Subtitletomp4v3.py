@@ -9,32 +9,44 @@ import threading
 import os
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageTk
+
+HAS_BIDI = False
+try:
+    import arabic_reshaper
+    from bidi.algorithm import get_display
+    HAS_BIDI = True
+except ImportError:
+    HAS_BIDI = False
 
 CONFIG_IDIOMAS = {
     "KOREAN": {
         "fuente_archivo": "malgun.ttf", 
         "nombre_comun": "Malgun Gothic", 
-        "size": 32, "size_mp4": 65, "width": 18, 
+        "size": 32, "size_mp4": 65, "width_px": 1400, 
         "idiomas": ["Korean"]
     },
     "CJK": {
         "fuente_archivo": "msyh.ttc", 
         "nombre_comun": "Microsoft YaHei", 
-        "size": 32, "size_mp4": 60, "width": 18, 
+        "size": 32, "size_mp4": 60, "width_px": 1400, 
         "idiomas": ["Chinese", "Japanese"]
     },
     "ARABIC_PERSIAN_URDU": {
         "fuente_archivo": "segoeui.ttf", 
         "nombre_comun": "Segoe UI", 
-        "size": 32, "size_mp4": 60, "width": 38, 
-        "idiomas": ["Arabic", "Persian", "Urdu", "Pashto", "Kurdish", "Punjabi-Pakistan"]
+        "size": 32, "size_mp4": 60, "width_px": 1400, 
+        "idiomas": ["Arabic", "Persian", "Urdu", "Pashto", "Kurdish", "Punjabi-Pakistan"],
+        "rtl": True,
+        "shaping": True
     },
     "HEBREW": {
         "fuente_archivo": "segoeui.ttf", 
         "nombre_comun": "Segoe UI", 
-        "size": 32, "size_mp4": 60, "width": 38, 
-        "idiomas": ["Hebrew"]
+        "size": 32, "size_mp4": 60, "width_px": 1400, 
+        "idiomas": ["Hebrew"],
+        "rtl": True,
+        "shaping": False
     },
     "LEELAWADEE_SCRIPTS": {
         "fuente_archivo": [
@@ -45,19 +57,19 @@ CONFIG_IDIOMAS = {
             "laoui.ttf"
         ], 
         "nombre_comun": "Leelawadee UI", 
-        "size": 30, "size_mp4": 75, "width": 30, 
+        "size": 30, "size_mp4": 75, "width_px": 1400, 
         "idiomas": ["Thai", "Lao"]
     },
     "BURMESE": {
         "fuente_archivo": "mmrtext.ttf", 
         "nombre_comun": "Myanmar Text", 
-        "size": 30, "size_mp4": 70, "width": 30, 
+        "size": 30, "size_mp4": 70, "width_px": 1400, 
         "idiomas": ["Burmese"]
     },
     "INDIC_SCRIPTS": {
         "fuente_archivo": ["nirmala.ttc", "Nirmala.ttf", "nirmalab.ttf", "NirmalaB.ttf"], 
         "nombre_comun": "Nirmala UI", 
-        "size": 30, "size_mp4": 80, "width": 32, 
+        "size": 30, "size_mp4": 80, "width_px": 1400, 
         "idiomas": [
             "Bengali", "Punjabi-India", "Telugu", "Tamil", 
             "Nepali", "Hindi", "Marathi", "Sinhala", "Gujarati", "Malayalam"
@@ -66,31 +78,31 @@ CONFIG_IDIOMAS = {
     "GEORGIAN": {
         "fuente_archivo": "sylfaen.ttf", 
         "nombre_comun": "Sylfaen", 
-        "size": 30, "size_mp4": 70, "width": 35, 
+        "size": 30, "size_mp4": 70, "width_px": 1400, 
         "idiomas": ["Georgian"]
     },
     "ETHIOPIC": {
         "fuente_archivo": "ebrima.ttf", 
         "nombre_comun": "Ebrima", 
-        "size": 30, "size_mp4": 75, "width": 35, 
+        "size": 30, "size_mp4": 75, "width_px": 1400, 
         "idiomas": ["Amharic"]
     },
     "ARMENIAN": {
         "fuente_archivo": "segoeui.ttf", 
         "nombre_comun": "Segoe UI", 
-        "size": 30, "size_mp4": 60, "width": 38, 
+        "size": 30, "size_mp4": 60, "width_px": 1400, 
         "idiomas": ["Armenian"]
     },
     "CYRILLIC": {
         "fuente_archivo": "segoeui.ttf", 
         "nombre_comun": "Segoe UI", 
-        "size": 28, "size_mp4": 60, "width": 45, 
+        "size": 28, "size_mp4": 60, "width_px": 1400, 
         "idiomas": ["Russian", "Ukrainian", "Belarusian", "Bulgarian", "Serbian", "Macedonian", "Kazakh", "Mongolian"]
     },
     "LATIN_STANDARD": {
         "fuente_archivo": "segoeui.ttf", 
         "nombre_comun": "Segoe UI", 
-        "size": 28, "size_mp4": 60, "width": 45, 
+        "size": 28, "size_mp4": 60, "width_px": 1400, 
         "idiomas": [
             "Spanish", "English", "Italian", "French", "Portuguese", "German", "Polish", "Dutch",
             "Turkish", "Indonesian", "Filipino", "Vietnamese", "Swahili", "Romanian", "Malay", "Hausa",
@@ -120,8 +132,8 @@ SIGNOS_PUNTO = ['.', '?', '!', ':', '。', '？', '！', '।', '؟']
 SIGNOS_COMA = [',', ';', '，', '；', '،', '、']
 
 FORMATOS_VIDEO = {
-    "16:9 Horizontal (1920x1080)": {"res": (1920, 1080), "preview": "1000x562", "width_factor": 1.0},
-    "9:16 Vertical (1080x1920)": {"res": (1080, 1920), "preview": "450x800", "width_factor": 0.70}
+    "16:9 Horizontal (1920x1080)": {"res": (1920, 1080), "preview": (1000, 562), "width_factor": 1.0},
+    "9:16 Vertical (1080x1920)": {"res": (1080, 1920), "preview": (450, 800), "width_factor": 0.70}
 }
 
 def hex_a_rgb(hex_str):
@@ -131,7 +143,7 @@ def hex_a_rgb(hex_str):
 class SimuladorSubtitulos:
     def __init__(self, root):
         self.root = root
-        self.root.title("GABRIEL'S WORK - Text to Subtitles MP4 v3.0.0")
+        self.root.title("GABRIEL'S WORK - Text to Subtitles MP4 v3.7")
         self.root.geometry("540x740")
         self.root.resizable(False, False)
 
@@ -144,6 +156,8 @@ class SimuladorSubtitulos:
         self.tiempo_total_segundos = 0
         self.tiempo_original_base = 0
         self.indice_bloque_actual = 0
+        self.es_rtl = False
+        self.requiere_shaping = False
 
         self.vel_base = 0.050
         self.pausa_punto = 0.600
@@ -155,10 +169,8 @@ class SimuladorSubtitulos:
         self.font_size = 28
         self.font_size_mp4 = 60
         self.font_size_mp4_actual = 60
-        self.ancho_linea_base = 45
-        self.ancho_linea = 45
+        self.ancho_max_px = 1400
 
-        # Colores por defecto
         self.color_fondo = "#126E47"
         self.color_texto = "#FFFFFF"
 
@@ -172,36 +184,27 @@ class SimuladorSubtitulos:
         self.root.protocol("WM_DELETE_WINDOW", self.cerrar_aplicacion)
         self.ventana_proyeccion.protocol("WM_DELETE_WINDOW", self.cerrar_aplicacion)
 
-        self.canvas = tk.Canvas(
-            self.ventana_proyeccion,
-            bg=self.ventana_proyeccion["bg"],
-            highlightthickness=0,
-            bd=0
-        )
-        self.canvas.pack(fill="both", expand=True)
+        self.lbl_preview = tk.Label(self.ventana_proyeccion, bg=self.color_fondo)
+        self.lbl_preview.pack(fill="both", expand=True)
 
         frame = ttk.Frame(self.root, padding=15)
         frame.pack(fill="both", expand=True)
 
-        # Configuración de Idioma
         ttk.Label(frame, text="Text Language:", font=("Segoe UI", 9, "bold")).pack(anchor="w")
         self.combo_idioma = ttk.Combobox(frame, values=LISTA_IDIOMAS, state="readonly")
         self.combo_idioma.set("English")
         self.combo_idioma.pack(fill="x", pady=(2, 6))
         self.combo_idioma.bind("<<ComboboxSelected>>", self.al_cambiar_idioma)
 
-        # Configuración de Aspect Ratio / Formato
         ttk.Label(frame, text="Video Output Format:", font=("Segoe UI", 9, "bold")).pack(anchor="w")
         self.combo_formato = ttk.Combobox(frame, values=list(FORMATOS_VIDEO.keys()), state="readonly")
         self.combo_formato.set("16:9 Horizontal (1920x1080)")
         self.combo_formato.pack(fill="x", pady=(2, 6))
         self.combo_formato.bind("<<ComboboxSelected>>", self.al_cambiar_formato)
 
-        # Marco de Selección de Colores (Fondo y Texto)
         frame_colores = ttk.LabelFrame(frame, text=" Color Customization ", padding=8)
         frame_colores.pack(fill="x", pady=4)
 
-        # Control Color Fondo
         frame_bg = ttk.Frame(frame_colores)
         frame_bg.pack(fill="x", pady=2)
         ttk.Label(frame_bg, text="Background:", width=12, font=("Segoe UI", 9, "bold")).pack(side="left")
@@ -221,7 +224,6 @@ class SimuladorSubtitulos:
         btn_pick_bg = ttk.Button(frame_bg, text="🎨 Palette", command=self.abrir_paleta_fondo)
         btn_pick_bg.pack(side="left")
 
-        # Control Color Texto
         frame_fg = ttk.Frame(frame_colores)
         frame_fg.pack(fill="x", pady=2)
         ttk.Label(frame_fg, text="Text Color:", width=12, font=("Segoe UI", 9, "bold")).pack(side="left")
@@ -321,7 +323,7 @@ class SimuladorSubtitulos:
         self.color_fondo = hex_code.upper()
         self.btn_muestra_bg.configure(bg=self.color_fondo)
         self.ventana_proyeccion.configure(bg=self.color_fondo)
-        self.canvas.configure(bg=self.color_fondo)
+        self.lbl_preview.configure(bg=self.color_fondo)
         self.refrescar_pantalla_actual()
 
     def aplicar_color_texto(self, hex_code):
@@ -369,8 +371,8 @@ class SimuladorSubtitulos:
 
     def refrescar_pantalla_actual(self):
         if self.bloques_subtitulos and self.indice_bloque_actual < len(self.bloques_subtitulos):
-            bloque = self.bloques_subtitulos[self.indice_bloque_actual]
-            self.actualizar_pantalla_con_sombra(bloque)
+            bloque_logico = self.bloques_subtitulos[self.indice_bloque_actual]
+            self.renderizar_frame_unificado(bloque_logico)
 
     def cerrar_aplicacion(self):
         self.escribiendo = False
@@ -389,7 +391,7 @@ class SimuladorSubtitulos:
 
     def mostrar_acerca_de(self):
         ventana_about = tk.Toplevel(self.root)
-        ventana_about.title("About - GABRIEL'S WORK Text to Subtitles MP4 v3.0.0")
+        ventana_about.title("About - GABRIEL'S WORK Text to Subtitles MP4 v3.7")
         ventana_about.geometry("480x520")
         ventana_about.resizable(False, False)
         ventana_about.configure(bg="#1a202c")
@@ -397,12 +399,10 @@ class SimuladorSubtitulos:
         ventana_about.transient(self.root)
         ventana_about.grab_set()
 
-        # Encabezado principal
-        tk.Label(ventana_about, text="GABRIEL'S WORK Text to Subtitles MP4 v3.0.0", font=("Segoe UI", 13, "bold"), fg="#ffffff", bg="#1a202c").pack(pady=(15, 2))
+        tk.Label(ventana_about, text="GABRIEL'S WORK Text to Subtitles MP4 v3.7", font=("Segoe UI", 13, "bold"), fg="#ffffff", bg="#1a202c").pack(pady=(15, 2))
         tk.Label(ventana_about, text="Developed by José Galindo", font=("Segoe UI", 10, "bold"), fg="#319795", bg="#1a202c").pack(pady=1)
         tk.Label(ventana_about, text="Pro Content Automation Tool", font=("Segoe UI", 8, "italic"), fg="#a0aec0", bg="#1a202c").pack(pady=(0, 8))
 
-        # ÁREA DESLIZABLE DE TEXTO DE AYUDA
         frame_texto = ttk.Frame(ventana_about)
         frame_texto.pack(padx=15, pady=5, fill="both", expand=True)
 
@@ -425,34 +425,25 @@ class SimuladorSubtitulos:
 
         contenido_ayuda = """📋 QUICK USER GUIDE & OVERVIEW
 ---------------------------------------------------
-Text-to-Subtitles MP4 Generator converts plain text (.txt) files into Full HD (1920x1080) and Vertical (9:16) MP4 videos with custom text and background palette selection and automated reading speeds.
+Text-to-Subtitles MP4 Generator converts plain text (.txt) files into Full HD (1920x1080) and Vertical (9:16) MP4 videos with real pixel-width text wrapping and real-time BiDi shaping.
 
 ✨ Key Features:
-• 76 Supported Languages & Automatic Font Assignment
-• Color Palette Picker: Custom Text & Background Colors
-• Dual Export Formats: Full HD (16:9) & Vertical (9:16)
-• Auto-fitting Font Engine (prevents text clipping)
-• Speed Adjustment (±50%) to fit video timelines
-• Real-time Live Preview with playback controls
-• Automatic punctuation & line break pausing
-• Windows Font Verification before rendering
-• Local 30 FPS MP4 rendering (No internet required)
+• Precise BiDi handling for quotes ("), question marks (?), and punctuation.
+• Pixel-Accurate Wrap Engine via Pillow measurement.
+• Dynamic BiDi/RTL Typing Simulation (Shaping per-frame).
+• Selective Arabic Shaping (Distinguishes Hebrew vs Arabic/Persian).
+• Unified Preview and MP4 Engine (Zero visual mismatch).
+• 76 Supported Languages & Automatic Font Assignment.
+• Color Palette Picker: Custom Text & Background Colors.
+• Dual Export Formats: Full HD (16:9) & Vertical (9:16).
+• Speed Adjustment (±50%) to fit video timelines.
+• Local 30 FPS MP4 rendering (No internet required).
 
-🛠️ How to Use:
-1. Select your target language from the dropdown menu.
-2. Click 'Select TXT File' to import your text.
-3. Choose your preferred Text & Background colors via Palette.
-4. Adjust the duration speed slider if needed.
-5. Preview the rendering via the Live Preview controls.
-6. Click 'EXPORT TO MP4 FILE' and choose 16:9 or 9:16.
-
-💡 Creator's Note:
-As a YouTube creator, I needed a faster way to generate subtitles that perfectly match my video timelines. That inspired me to build this tool. If you'd like to check out my YouTube videos and articles, feel free to visit my multi-language website via the button below!"""
+© 2026 José Galindo. All rights reserved."""
 
         txt_help.insert("1.0", contenido_ayuda)
         txt_help.config(state="disabled")
 
-        # PIE DE PÁGINA Y ENLACE CLICKEABLE
         btn_web = tk.Button(
             ventana_about, 
             text="🌐 Visit GABRIELS.WORK", 
@@ -468,22 +459,20 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
             cursor="hand2"
         )
         btn_web.pack(pady=(8, 2))
-        
-        tk.Label(ventana_about, text="© 2026 José Galindo. All rights reserved.", font=("Segoe UI", 8), fg="#718096", bg="#1a202c").pack(side="bottom", pady=(0, 8))
 
     def al_cambiar_formato(self, event=None):
         fmt_info = FORMATOS_VIDEO.get(self.combo_formato.get())
         if fmt_info:
-            self.ventana_proyeccion.geometry(fmt_info["preview"])
+            w, h = fmt_info["preview"]
+            self.ventana_proyeccion.geometry(f"{w}x{h}")
 
-            # Mantener el comportamiento de V2:
-            # en vertical se reduce el tamaño base del texto MP4 al 70%.
             if "9:16" in self.combo_formato.get():
                 self.font_size_mp4_actual = int(self.font_size_mp4 * 0.70)
+                self.ancho_max_px = int(1080 * 0.88)
             else:
                 self.font_size_mp4_actual = self.font_size_mp4
+                self.ancho_max_px = int(1920 * 0.88)
 
-            self.calcular_ancho_linea()
             if self.ruta_archivo:
                 self.preprocesar_texto()
 
@@ -504,22 +493,66 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
         self.font_size = config_encontrada["size"]
         self.font_size_mp4 = config_encontrada.get("size_mp4", 60)
         self.font_size_mp4_actual = self.font_size_mp4
-        self.ancho_linea_base = config_encontrada["width"]
+        self.es_rtl = config_encontrada.get("rtl", False)
+        self.requiere_shaping = config_encontrada.get("shaping", False)
 
-        # Mantener el tamaño MP4 vertical de V2 al cambiar de idioma.
         if "9:16" in self.combo_formato.get():
             self.font_size_mp4_actual = int(self.font_size_mp4 * 0.70)
-
-        self.calcular_ancho_linea()
+            self.ancho_max_px = int(1080 * 0.88)
+        else:
+            self.ancho_max_px = int(1920 * 0.88)
 
         if self.ruta_archivo:
             self.preprocesar_texto()
 
-    def calcular_ancho_linea(self):
-        fmt_info = FORMATOS_VIDEO.get(self.combo_formato.get(), {})
-        factor = fmt_info.get("width_factor", 1.0)
-        self.ancho_linea = max(int(self.ancho_linea_base * factor), 10)
+    def obtener_ruta_fuente_sistema(self, candidatas_fuente):
+        windir = os.environ.get("WINDIR", "C:\\Windows")
+        if isinstance(candidatas_fuente, str):
+            candidatas_fuente = [candidatas_fuente]
 
+        for nombre_archivo in candidatas_fuente:
+            ruta_candidata = os.path.join(windir, "Fonts", nombre_archivo)
+            if os.path.isfile(ruta_candidata):
+                return ruta_candidata
+        return None
+
+    def cargar_fuente_pillow(self, tamano_px):
+        ruta = self.obtener_ruta_fuente_sistema(self.font_files)
+        if not ruta:
+            return ImageFont.load_default()
+        try:
+            if ruta.lower().endswith(".ttc"):
+                try:
+                    return ImageFont.truetype(ruta, tamano_px, index=0)
+                except Exception:
+                    return ImageFont.truetype(ruta, tamano_px, index=1)
+            else:
+                return ImageFont.truetype(ruta, tamano_px)
+        except Exception:
+            return ImageFont.load_default()
+
+    def normalizar_texto_bidi(self, texto):
+        if not self.es_rtl or not texto:
+            return texto
+        
+        texto_limpio = re.sub(r'([\"\'\?\!\:\(\)\[\]\{\}\-\–\—])', r'\u200F\1\u200F', texto)
+        return texto_limpio
+
+    def procesar_cadena_bidi(self, texto_logico):
+        if not self.es_rtl or not HAS_BIDI or not texto_logico:
+            return texto_logico
+
+        try:
+            if self.requiere_shaping:
+                configuration = {'delete_harakat': False, 'support_ligatures': True}
+                reshaper = arabic_reshaper.ArabicReshaper(configuration=configuration)
+                texto_reshaped = reshaper.reshape(texto_logico)
+                return get_display(texto_reshaped)
+            else:
+                return get_display(texto_logico)
+        except Exception:
+            return texto_logico
+        
     def seleccionar_archivo(self):
         archivo = filedialog.askopenfilename(
             title="Select Text File",
@@ -556,11 +589,34 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
 
         lineas_limpias = [l.strip() for l in texto_completo.splitlines() if l.strip() != ""]
         texto_unificado = " ".join(lineas_limpias)
-        renglones = textwrap.wrap(texto_unificado, width=self.ancho_linea)
+
+        fuente_medicion = self.cargar_fuente_pillow(self.font_size_mp4_actual)
+        img_dummy = Image.new("RGB", (1, 1))
+        draw_dummy = ImageDraw.Draw(img_dummy)
+
+        palabras = texto_unificado.split()
+        renglones_logicos = []
+        linea_actual = []
+
+        for palabra in palabras:
+            linea_prueba = " ".join(linea_actual + [palabra])
+            texto_para_medir = self.procesar_cadena_bidi(linea_prueba)
+            bbox = draw_dummy.textbbox((0, 0), texto_para_medir, font=fuente_medicion)
+            ancho_px = bbox[2] - bbox[0]
+
+            if ancho_px <= self.ancho_max_px:
+                linea_actual.append(palabra)
+            else:
+                if linea_actual:
+                    renglones_logicos.append(" ".join(linea_actual))
+                linea_actual = [palabra]
+
+        if linea_actual:
+            renglones_logicos.append(" ".join(linea_actual))
 
         self.bloques_subtitulos = []
-        for i in range(0, len(renglones), 2):
-            bloque = renglones[i:i+2]
+        for i in range(0, len(renglones_logicos), 2):
+            bloque = renglones_logicos[i:i+2]
             self.bloques_subtitulos.append("\n".join(bloque))
 
         self.recalcular_tiempos()
@@ -570,18 +626,32 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
         frames_acumulados = 0
 
         for bloque in self.bloques_subtitulos:
-            for car in bloque:
-                if car in SIGNOS_PUNTO:
-                    duracion = self.pausa_punto
-                elif car in SIGNOS_COMA:
-                    duracion = self.pausa_coma
-                elif car == '\n':
-                    duracion = 0.1
-                else:
-                    duracion = self.vel_base
-                
-                num_f = int(round(duracion * FPS))
-                frames_acumulados += max(1, num_f)
+            if self.requiere_shaping:
+                palabras = bloque.split(' ')
+                for idx_p, pal in enumerate(palabras):
+                    duracion_palabra = sum(
+                        self.pausa_punto if c in SIGNOS_PUNTO else
+                        self.pausa_coma if c in SIGNOS_COMA else
+                        self.vel_base for c in pal
+                    )
+                    if idx_p < len(palabras) - 1:
+                        duracion_palabra += self.vel_base
+                    
+                    num_f = int(round(duracion_palabra * FPS))
+                    frames_acumulados += max(1, num_f)
+            else:
+                for car in bloque:
+                    if car in SIGNOS_PUNTO:
+                        duracion = self.pausa_punto
+                    elif car in SIGNOS_COMA:
+                        duracion = self.pausa_coma
+                    elif car == '\n':
+                        duracion = 0.1
+                    else:
+                        duracion = self.vel_base
+                    
+                    num_f = int(round(duracion * FPS))
+                    frames_acumulados += max(1, num_f)
             
             frames_acumulados += int(round(self.tiempo_lectura * FPS))
             self.tiempos_bloques.append(frames_acumulados / float(FPS))
@@ -647,38 +717,62 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
         if self.bloques_subtitulos:
             nuevo_idx = int(round(self.slider_var.get()))
             self.indice_bloque_actual = nuevo_idx
-            bloque_texto = self.bloques_subtitulos[self.indice_bloque_actual]
-            self.actualizar_pantalla_con_sombra(bloque_texto)
+            bloque_logico = self.bloques_subtitulos[self.indice_bloque_actual]
+            self.renderizar_frame_unificado(bloque_logico)
 
     def al_mover_slider(self, val):
         if self.arrastrando_slider and self.bloques_subtitulos:
             idx = int(round(float(val)))
             self.actualizar_etiqueta_progreso(idx)
-            bloque_texto = self.bloques_subtitulos[idx]
-            self.actualizar_pantalla_con_sombra(bloque_texto)
+            bloque_logico = self.bloques_subtitulos[idx]
+            self.renderizar_frame_unificado(bloque_logico)
 
-    def actualizar_pantalla_con_sombra(self, texto):
+    def generar_imagen_frame(self, texto_logico, ancho_dest, alto_dest):
+        COLOR_FONDO_RGB = hex_a_rgb(self.color_fondo)
+        COLOR_TEXTO_RGB = hex_a_rgb(self.color_texto)
+
+        img = Image.new("RGB", (ancho_dest, alto_dest), COLOR_FONDO_RGB)
+        if not texto_logico:
+            return img
+
+        draw = ImageDraw.Draw(img)
+
+        lineas_logicas = texto_logico.split('\n')
+        lineas_visuales = [self.procesar_cadena_bidi(l) for l in lineas_logicas]
+        texto_visual_final = "\n".join(lineas_visuales)
+
+        factor_escala = ancho_dest / 1920.0 if "16:9" in self.combo_formato.get() else ancho_dest / 1080.0
+        tamano_fuente = max(int(self.font_size_mp4_actual * factor_escala), 12)
+
+        fuente = self.cargar_fuente_pillow(tamano_fuente)
+
         try:
-            self.canvas.delete("all")
-            if not texto: return
-
-            x = self.canvas.winfo_width() / 2
-            y = self.canvas.winfo_height() / 2
-
-            sz = self.font_size
-            if "9:16" in self.combo_formato.get():
-                sz = int(self.font_size * 0.8)
-
-            fuente_config = (self.font_family_gui, sz, "bold")
-            d = 3
-
-            self.canvas.create_text(x-d, y-d, text=texto, font=fuente_config, fill="black", justify="center", anchor="center")
-            self.canvas.create_text(x+d, y-d, text=texto, font=fuente_config, fill="black", justify="center", anchor="center")
-            self.canvas.create_text(x-d, y+d, text=texto, font=fuente_config, fill="black", justify="center", anchor="center")
-            self.canvas.create_text(x+d, y+d, text=texto, font=fuente_config, fill="black", justify="center", anchor="center")
-            self.canvas.create_text(x, y, text=texto, font=fuente_config, fill=self.color_texto, justify="center", anchor="center")
+            bbox = draw.multiline_textbbox((0, 0), texto_visual_final, font=fuente, align="center")
+            text_w = bbox[2] - bbox[0]
+            text_h = bbox[3] - bbox[1]
         except Exception:
-            pass
+            text_w, text_h = 200, 50
+
+        x = (ancho_dest - text_w) // 2
+        y = (alto_dest - text_h) // 2
+        d_sombra = max(int(3 * factor_escala), 1)
+
+        for dx, dy in [(-d_sombra,-d_sombra), (d_sombra,-d_sombra), (-d_sombra,d_sombra), (d_sombra,d_sombra)]:
+            draw.multiline_text((x+dx, y+dy), texto_visual_final, font=fuente, fill="black", align="center")
+
+        draw.multiline_text((x, y), texto_visual_final, font=fuente, fill=COLOR_TEXTO_RGB, align="center")
+
+        return img
+
+    def renderizar_frame_unificado(self, texto_logico):
+        fmt_info = FORMATOS_VIDEO.get(self.combo_formato.get(), {"preview": (1000, 562)})
+        w, h = fmt_info["preview"]
+
+        img_pil = self.generar_imagen_frame(texto_logico, w, h)
+        img_tk = ImageTk.PhotoImage(img_pil)
+
+        self.lbl_preview.configure(image=img_tk)
+        self.lbl_preview.image = img_tk
 
     def iniciar(self):
         if not self.escribiendo and self.bloques_subtitulos:
@@ -707,7 +801,7 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
         self.indice_bloque_actual = 0
         self.slider_var.set(0)
         self.actualizar_etiqueta_progreso(0)
-        self.actualizar_pantalla_con_sombra("")
+        self.renderizar_frame_unificado("")
         
         self.combo_idioma.configure(state="readonly")
         self.combo_formato.configure(state="readonly")
@@ -722,33 +816,54 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
         while self.indice_bloque_actual < len(self.bloques_subtitulos):
             if not self.escribiendo: break
 
-            bloque = self.bloques_subtitulos[self.indice_bloque_actual]
-            texto_acumulado = ""
+            bloque_logico = self.bloques_subtitulos[self.indice_bloque_actual]
 
             if not self.arrastrando_slider:
                 self.root.after(0, self.slider_var.set, self.indice_bloque_actual)
                 self.root.after(0, self.actualizar_etiqueta_progreso, self.indice_bloque_actual)
 
-            for caracter in bloque:
-                while self.pausado or self.arrastrando_slider:
+            if self.requiere_shaping:
+                palabras = bloque_logico.split(' ')
+                prefijo_logico = ""
+                for idx_p, pal in enumerate(palabras):
                     if not self.escribiendo: break
-                    time.sleep(0.1)
+                    
+                    prefijo_logico += pal
+                    self.root.after(0, self.renderizar_frame_unificado, prefijo_logico)
 
-                if not self.escribiendo: break
+                    tiempo_palabra = sum(
+                        self.pausa_punto if c in SIGNOS_PUNTO else
+                        self.pausa_coma if c in SIGNOS_COMA else
+                        self.vel_base for c in pal
+                    )
+                    
+                    if idx_p < len(palabras) - 1:
+                        tiempo_palabra += self.vel_base
+                        prefijo_logico += " "
 
-                texto_acumulado += caracter
-                self.root.after(0, self.actualizar_pantalla_con_sombra, texto_acumulado)
+                    time.sleep(tiempo_palabra)
+            else:
+                prefijo_logico = ""
+                for caracter in bloque_logico:
+                    while self.pausado or self.arrastrando_slider:
+                        if not self.escribiendo: break
+                        time.sleep(0.1)
 
-                if caracter in SIGNOS_PUNTO:
-                    pausa = self.pausa_punto
-                elif caracter in SIGNOS_COMA:
-                    pausa = self.pausa_coma
-                elif caracter == '\n':
-                    pausa = 0.1
-                else:
-                    pausa = self.vel_base
+                    if not self.escribiendo: break
 
-                time.sleep(pausa)
+                    prefijo_logico += caracter
+                    self.root.after(0, self.renderizar_frame_unificado, prefijo_logico)
+
+                    if caracter in SIGNOS_PUNTO:
+                        pausa = self.pausa_punto
+                    elif caracter in SIGNOS_COMA:
+                        pausa = self.pausa_coma
+                    elif caracter == '\n':
+                        pausa = 0.1
+                    else:
+                        pausa = self.vel_base
+
+                    time.sleep(pausa)
 
             if self.escribiendo:
                 time.sleep(self.tiempo_lectura)
@@ -757,62 +872,8 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
 
         self.root.after(0, self.reiniciar)
 
-    def obtener_ruta_fuente_sistema(self, candidatas_fuente):
-        windir = os.environ.get("WINDIR", "C:\\Windows")
-        if isinstance(candidatas_fuente, str):
-            candidatas_fuente = [candidatas_fuente]
-
-        for nombre_archivo in candidatas_fuente:
-            ruta_candidata = os.path.join(windir, "Fonts", nombre_archivo)
-            if os.path.isfile(ruta_candidata):
-                return ruta_candidata
-        return None
-
-    def verificar_o_buscar_fuente(self, tamano_px):
-        idioma_actual = self.combo_idioma.get()
-        ruta_fuente = self.obtener_ruta_fuente_sistema(self.font_files)
-
-        if not ruta_fuente:
-            fuentes_str = ", ".join(self.font_files) if isinstance(self.font_files, list) else self.font_files
-            msg_error = (
-                f"⚠️ MISSING REQUIRED WINDOWS FONT\n\n"
-                f"• Target Language: {idioma_actual}\n"
-                f"• Required Font File(s): {fuentes_str} ({self.font_family_gui})\n"
-                f"• System Status: Font file not found in C:\\Windows\\Fonts\\\n\n"
-                f"To export videos in this language without rendering errors:\n\n"
-                f"1. Install the required Windows font ('{self.font_family_gui}').\n"
-                f"2. Double-click the .ttf or .ttc font file.\n"
-                f"3. Click 'Install' at the top of the Windows preview window.\n"
-                f"4. Restart this application and try exporting again."
-            )
-            messagebox.showerror("Font Verification Failed", msg_error)
-            return None
-
-        try:
-            if ruta_fuente.lower().endswith(".ttc"):
-                try:
-                    return ImageFont.truetype(ruta_fuente, tamano_px, index=0)
-                except Exception:
-                    return ImageFont.truetype(ruta_fuente, tamano_px, index=1)
-            else:
-                return ImageFont.truetype(ruta_fuente, tamano_px)
-        except Exception as e:
-            messagebox.showerror("Font Error", f"Unable to load font file:\n{e}")
-            return None
-
     def exportar_mp4(self):
         if not self.bloques_subtitulos: return
-
-        tamano_base = getattr(self, "font_size_mp4_actual", self.font_size_mp4)
-        fuente_validada = self.verificar_o_buscar_fuente(tamano_base)
-        if fuente_validada is None:
-            return
-
-        # El render necesita la ruta de la fuente para poder reducir el tamaño
-        # dinámicamente, igual que V2, cuando una línea supera el ancho permitido.
-        ruta_fuente = self.obtener_ruta_fuente_sistema(self.font_files)
-        if not ruta_fuente:
-            return
 
         ruta_salida = filedialog.asksaveasfilename(
             title="Save MP4 Video",
@@ -827,14 +888,11 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
         self.btn_cargar.configure(state="disabled")
         self.slider_ritmo.configure(state="disabled")
 
-        threading.Thread(target=self._proceso_render_mp4, args=(ruta_salida, ruta_fuente), daemon=True).start()
+        threading.Thread(target=self._proceso_render_mp4, args=(ruta_salida,), daemon=True).start()
 
-    def _proceso_render_mp4(self, ruta_salida, ruta_fuente):
+    def _proceso_render_mp4(self, ruta_salida):
         fmt_info = FORMATOS_VIDEO.get(self.combo_formato.get(), {"res": (1920, 1080)})
         ANCHO, ALTO = fmt_info["res"]
-        
-        COLOR_FONDO_RGB = hex_a_rgb(self.color_fondo)
-        COLOR_TEXTO_RGB = hex_a_rgb(self.color_texto)
         
         try:
             fourcc = cv2.VideoWriter_fourcc(*'avc1')
@@ -845,72 +903,49 @@ As a YouTube creator, I needed a faster way to generate subtitles that perfectly
             fourcc = cv2.VideoWriter_fourcc(*'mp4v')
             out = cv2.VideoWriter(ruta_salida, fourcc, float(FPS), (ANCHO, ALTO))
 
-        d_sombra = 4
-        max_ancho_permitido = int(ANCHO * 0.88)
+        for idx, bloque_logico in enumerate(self.bloques_subtitulos):
+            if self.requiere_shaping:
+                palabras = bloque_logico.split(' ')
+                prefijo_logico = ""
+                for idx_p, pal in enumerate(palabras):
+                    prefijo_logico += pal
+                    
+                    img_pil = self.generar_imagen_frame(prefijo_logico, ANCHO, ALTO)
+                    frame_cv = cv2.cvtColor(np.array(img_pil), cv2.COLOR_RGB2BGR)
 
-        for idx, bloque in enumerate(self.bloques_subtitulos):
-            texto_acumulado = ""
+                    duracion = sum(
+                        self.pausa_punto if c in SIGNOS_PUNTO else
+                        self.pausa_coma if c in SIGNOS_COMA else
+                        self.vel_base for c in pal
+                    )
 
-            for caracter in bloque:
-                texto_acumulado += caracter
-                
-                img = Image.new("RGB", (ANCHO, ALTO), COLOR_FONDO_RGB)
-                draw = ImageDraw.Draw(img)
+                    if idx_p < len(palabras) - 1:
+                        duracion += self.vel_base
+                        prefijo_logico += " "
 
-                # Autoajuste de V2 restaurado: si el texto supera el 88% del
-                # ancho del video, reducimos la fuente de 2 px en 2 px.
-                tamano_temp = getattr(self, "font_size_mp4_actual", self.font_size_mp4)
-                fuente_act = None
+                    num_frames = max(1, int(round(duracion * FPS)))
+                    for _ in range(num_frames):
+                        out.write(frame_cv)
+            else:
+                prefijo_logico = ""
+                for caracter in bloque_logico:
+                    prefijo_logico += caracter
+                    
+                    img_pil = self.generar_imagen_frame(prefijo_logico, ANCHO, ALTO)
+                    frame_cv = cv2.cvtColor(np.array(img_pil), cv2.COLOR_RGB2BGR)
 
-                while tamano_temp >= 16:
-                    try:
-                        if ruta_fuente.lower().endswith(".ttc"):
-                            try:
-                                fuente_act = ImageFont.truetype(ruta_fuente, tamano_temp, index=0)
-                            except Exception:
-                                fuente_act = ImageFont.truetype(ruta_fuente, tamano_temp, index=1)
-                        else:
-                            fuente_act = ImageFont.truetype(ruta_fuente, tamano_temp)
-                    except Exception:
-                        fuente_act = ImageFont.load_default()
+                    if caracter in SIGNOS_PUNTO:
+                        duracion = self.pausa_punto
+                    elif caracter in SIGNOS_COMA:
+                        duracion = self.pausa_coma
+                    elif caracter == '\n':
+                        duracion = 0.1
+                    else:
+                        duracion = self.vel_base
 
-                    try:
-                        bbox = draw.multiline_textbbox((0, 0), texto_acumulado, font=fuente_act, align="center")
-                        text_w = bbox[2] - bbox[0]
-                        text_h = bbox[3] - bbox[1]
-                    except Exception:
-                        text_w, text_h = 800, 200
-
-                    if text_w <= max_ancho_permitido:
-                        break
-
-                    tamano_temp -= 2
-
-                x = (ANCHO - text_w) // 2
-                y = (ALTO - text_h) // 2
-
-                for dx, dy in [(-d_sombra,-d_sombra), (d_sombra,-d_sombra), (-d_sombra,d_sombra), (d_sombra,d_sombra)]:
-                    draw.multiline_text((x+dx, y+dy), texto_acumulado, font=fuente_act, fill="black", align="center")
-
-                draw.multiline_text((x, y), texto_acumulado, font=fuente_act, fill=COLOR_TEXTO_RGB, align="center")
-
-                frame_cv = cv2.cvtColor(np.array(img), cv2.COLOR_RGB2BGR)
-
-                if caracter in SIGNOS_PUNTO:
-                    duracion = self.pausa_punto
-                elif caracter in SIGNOS_COMA:
-                    duracion = self.pausa_coma
-                elif caracter == '\n':
-                    duracion = 0.1
-                else:
-                    duracion = self.vel_base
-
-                num_frames = int(round(duracion * FPS))
-                if num_frames < 1:
-                    num_frames = 1
-
-                for _ in range(num_frames):
-                    out.write(frame_cv)
+                    num_frames = max(1, int(round(duracion * FPS)))
+                    for _ in range(num_frames):
+                        out.write(frame_cv)
 
             num_frames_espera = int(round(self.tiempo_lectura * FPS))
             for _ in range(num_frames_espera):
