@@ -594,25 +594,34 @@ Text-to-Subtitles MP4 Generator converts plain text (.txt) files into Full HD (1
         img_dummy = Image.new("RGB", (1, 1))
         draw_dummy = ImageDraw.Draw(img_dummy)
 
-        palabras = texto_unificado.split()
+        # Detección de idiomas con escritura continua (sin espacios)
+        es_script_sin_espacios = self.combo_idioma.get() in ["Chinese", "Japanese", "Korean", "Thai", "Lao"]
+
+        if es_script_sin_espacios:
+            unidades = list(texto_unificado.replace(" ", ""))
+            separador = ""
+        else:
+            unidades = texto_unificado.split()
+            separador = " "
+
         renglones_logicos = []
         linea_actual = []
 
-        for palabra in palabras:
-            linea_prueba = " ".join(linea_actual + [palabra])
+        for unidad in unidades:
+            linea_prueba = separador.join(linea_actual + [unidad])
             texto_para_medir = self.procesar_cadena_bidi(linea_prueba)
             bbox = draw_dummy.textbbox((0, 0), texto_para_medir, font=fuente_medicion)
             ancho_px = bbox[2] - bbox[0]
 
             if ancho_px <= self.ancho_max_px:
-                linea_actual.append(palabra)
+                linea_actual.append(unidad)
             else:
                 if linea_actual:
-                    renglones_logicos.append(" ".join(linea_actual))
-                linea_actual = [palabra]
+                    renglones_logicos.append(separador.join(linea_actual))
+                linea_actual = [unidad]
 
         if linea_actual:
-            renglones_logicos.append(" ".join(linea_actual))
+            renglones_logicos.append(separador.join(linea_actual))
 
         self.bloques_subtitulos = []
         for i in range(0, len(renglones_logicos), 2):
